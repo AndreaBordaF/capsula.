@@ -47,7 +47,7 @@ def verify_password(password, stored):
         return False
 
 
-def register_employer(url, name, email, password):
+def register_employer(url, name, email, password, rut="", representative=""):
     email = email.strip().lower()
     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email) or not name.strip() or len(password) < 8:
         raise ValueError("Indica nombre, correo válido y contraseña de 8 caracteres o más.")
@@ -55,8 +55,9 @@ def register_employer(url, name, email, password):
         with connect(url) as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "INSERT INTO empleadores (nombre,email,password_hash) VALUES (%s,%s,%s) RETURNING id",
-                    (name.strip(), email, password_hash(password)),
+                    """INSERT INTO empleadores (nombre,email,password_hash,rut,representante)
+                       VALUES (%s,%s,%s,%s,%s) RETURNING id""",
+                    (name.strip(), email, password_hash(password), rut.strip() or None, representative.strip() or None),
                 )
                 return cur.fetchone()["id"]
     except psycopg2.errors.UniqueViolation as exc:
@@ -69,6 +70,30 @@ def login_employer(url, email, password):
             cur.execute("SELECT id, password_hash FROM empleadores WHERE email=%s", (email.strip().lower(),))
             row = cur.fetchone()
             return row["id"] if row and verify_password(password, row["password_hash"]) else None
+
+
+def login_candidate(url, email, password):
+    with connect(url) as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id,password_hash FROM candidatos WHERE email=%s", (email.strip().lower(),))
+            row = cur.fetchone()
+            return row["id"] if row and verify_password(password, row["password_hash"]) else None
+
+
+def register_candidate(url, name, email, cv, password):
+    email = email.strip().lower()
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email) or not name.strip() or len(password) < 8:
+        raise ValueError("Indica nombre, correo válido y contraseña de 8 caracteres o más.")
+    try:
+        with connect(url) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO candidatos (nombre,email,cv,password_hash) VALUES (%s,%s,%s,%s) RETURNING id",
+                    (name.strip(), email, cv.strip()[:30000], password_hash(password)),
+                )
+                return cur.fetchone()["id"]
+    except psycopg2.errors.UniqueViolation as exc:
+        raise ValueError("El correo ya está registrado.") from exc
 
 
 def candidate_access(url, name, email, cv, password):
@@ -88,8 +113,8 @@ def candidate_access(url, name, email, cv, password):
                         (cv.strip()[:30000], existing["id"]),
                     )
                 return existing["id"]
-            if not name.strip() or not cv.strip() or len(password) < 8:
-                raise ValueError("Para crear el perfil indica nombre, CV y contraseña de 8 caracteres o más.")
+            if not name.strip() or len(password) < 8:
+                raise ValueError("Para crear el perfil indica nombre y contraseña de 8 caracteres o más.")
             cur.execute(
                 "INSERT INTO candidatos (nombre,email,cv,password_hash) VALUES (%s,%s,%s,%s) RETURNING id",
                 (name.strip(), email, cv.strip()[:30000], password_hash(password)),

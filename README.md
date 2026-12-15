@@ -12,6 +12,13 @@ uv run streamlit run app.py
 ```
 
 La app crea las tablas de `schema.sql` y tres ejercicios base en el primer arranque.
+`app.py` utiliza la interfaz de acceso de `views/auth_layout.py`. Al iniciar sesión
+se elige el tipo de cuenta; solo se muestran las funciones de ese rol. En el
+registro, el CV del candidato y el RUT de la empresa son opcionales. El CV
+puede ser texto o un archivo `.txt` UTF-8; sin CV, la afinidad con las
+vacantes aparece como 0 %. El RUT y el representante se guardan en la tabla
+de empleadores; las columnas se agregan automáticamente al arrancar si la
+base ya existía. `login_preview.py` sigue siendo solo una vista previa.
 Las claves se buscan en este orden: `GEMINI_API_KEY`, `GROQ_API_KEY`,
 `OPENAI_API_KEY`. Si configuras más de una, usa `AI_PROVIDER=gemini`,
 `AI_PROVIDER=groq` o `AI_PROVIDER=openai` para elegir. Modelos predeterminados:
@@ -47,10 +54,10 @@ de paquetes; no se garantiza un despliegue cronometrado de cinco minutos.
 
 ## Reglas y límites del prototipo
 
-- Ambos roles requieren contraseña. Cambiar el rol en la barra lateral cierra
-  la sesión anterior. Cada consulta de vacantes/rankings de empleador está
+- Ambos roles requieren contraseña y el tipo de cuenta se selecciona al
+  iniciar sesión. Cada consulta de vacantes/rankings de empleador está
   filtrada por su ID autenticado.
-- El CV se pega o se sube en formato UTF-8 `.txt`. El porcentaje de afinidad
+- El CV opcional se pega o se sube en formato UTF-8 `.txt`. El porcentaje de afinidad
   es una coincidencia sencilla de palabras, no un juicio de idoneidad.
 - Cada pulsación de «Guardar respuesta / registrar intento» persiste un intento
   y la versión de la respuesta. No se ejecuta código del candidato.

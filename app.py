@@ -6,6 +6,7 @@ from dotenv import load_dotenv
 
 import ai
 import db
+from views.auth_layout import mostrar_auth_layout
 
 load_dotenv()
 st.set_page_config(page_title="Pruebas prácticas", page_icon="🧩", layout="wide")
@@ -55,28 +56,7 @@ def relevance(vacancy, cv):
 
 
 def employer():
-    employer_id = st.session_state.get("employer_id")
-    if not employer_id:
-        st.subheader("Acceso empleador")
-        mode = st.radio("Cuenta", ["Entrar", "Crear cuenta"], horizontal=True)
-        with st.form("employer_auth"):
-            name = st.text_input("Nombre de empresa") if mode == "Crear cuenta" else ""
-            email = st.text_input("Correo")
-            password = st.text_input("Contraseña", type="password")
-            if st.form_submit_button(mode):
-                try:
-                    employer_id = (
-                        db.register_employer(url, name, email, password)
-                        if mode == "Crear cuenta"
-                        else db.login_employer(url, email, password)
-                    )
-                    if not employer_id:
-                        raise ValueError("Credenciales incorrectas.")
-                    st.session_state.employer_id = employer_id
-                    st.rerun()
-                except Exception as exc:
-                    st.error(str(exc))
-        return
+    employer_id = st.session_state.employer_id
 
     st.subheader("Crear vacante")
     title = st.text_input("Título", key="title")
@@ -132,25 +112,7 @@ def employer():
 
 
 def candidate():
-    candidate_id = st.session_state.get("candidate_id")
-    if not candidate_id:
-        st.subheader("Acceso candidato")
-        st.caption("Primera vez: nombre, correo, CV y contraseña. Después: correo y contraseña.")
-        with st.form("candidate_auth"):
-            name = st.text_input("Nombre")
-            email = st.text_input("Correo")
-            password = st.text_input("Contraseña", type="password")
-            cv_text = st.text_area("Pega el texto de tu CV (opcional si ya tienes cuenta)")
-            cv_file = st.file_uploader("O sube tu CV en .txt", type=["txt"])
-            if st.form_submit_button("Entrar / crear perfil"):
-                try:
-                    cv = cv_file.getvalue().decode("utf-8") if cv_file else cv_text
-                    candidate_id = db.candidate_access(url, name, email, cv, password)
-                    st.session_state.candidate_id = candidate_id
-                    st.rerun()
-                except Exception as exc:
-                    st.error(str(exc))
-        return
+    candidate_id = st.session_state.candidate_id
 
     cv = db.candidate_cv(url, candidate_id)
     st.subheader("Descubrir vacantes")
@@ -212,15 +174,16 @@ def candidate():
                         st.error(f"No se completó la evaluación; puedes reintentar: {exc}")
 
 
+if not (st.session_state.get("candidate_id") or st.session_state.get("employer_id")):
+    mostrar_auth_layout(url)
+    st.stop()
+
 st.title("🧩 Reclutamiento por pruebas prácticas")
-role = st.sidebar.radio("Rol de la demo", ["Candidato", "Empleador"])
-if st.session_state.get("active_role") != role:
-    st.session_state.pop("candidate_id", None)
-    st.session_state.pop("employer_id", None)
-    st.session_state.active_role = role
+role = "Empleador" if st.session_state.get("employer_id") else "Candidato"
 if st.sidebar.button("Cerrar sesión"):
     st.session_state.pop("candidate_id", None)
     st.session_state.pop("employer_id", None)
+    st.session_state.vista_auth = "login"
     st.rerun()
 if role == "Empleador":
     employer()
