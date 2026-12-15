@@ -1,5 +1,6 @@
 import json
 from dataclasses import dataclass
+from typing import Any
 
 from openai import OpenAI
 
@@ -92,7 +93,7 @@ def bounded(value):
 
 
 def evaluate(api_key, model, exercises, responses, attempts, base_url=None):
-    results = []
+    results: list[dict[str, Any]] = []
     scores = []
     summaries = []
     for exercise in exercises:
@@ -140,3 +141,33 @@ def evaluate(api_key, model, exercises, responses, attempts, base_url=None):
         )
     total = round(sum(scores) / len(scores), 2)
     return {"ejercicios": results, "resumen": " | ".join(summaries)[:2000]}, total
+
+
+def evaluate_mixed(config, exercises, responses, attempts):
+    """Combina auditorías Excel ya guardadas con las pruebas de texto."""
+    text_exercises = [item for item in exercises if item.get("categoria") != "excel"]
+    excel_exercises = [item for item in exercises if item.get("categoria") == "excel"]
+    if text_exercises and not config:
+        raise ValueError("La evaluación de las pruebas de texto requiere configurar un proveedor de IA.")
+    results = []
+    if text_exercises:
+        feedback, _ = evaluate(config.api_key, config.model, text_exercises, responses, attempts, config.base_url)
+        results = list(feedback["ejercicios"])
+    for exercise in excel_exercises:
+        result = json.loads(responses[str(exercise["id"])])
+        if result.get("tipo") != "excel" or result.get("caso") != exercise["excel_case"]:
+            raise ValueError("El resultado Excel guardado no corresponde al ejercicio.")
+        score = bounded(result["puntaje"])
+        summary = str(result["resumen"])[:1000]
+        results.append({
+            "ejercicio": exercise["titulo"], "puntaje": score,
+            "intentos": int(attempts[str(exercise["id"])]),
+            "aciertos": f'{result["correctas"]}/{result["total"]} celdas con fórmula correctas',
+            "mejoras": "Revisa las celdas señaladas en el reporte descargable.",
+            "resumen": summary,
+        })
+    if not results:
+        raise ValueError("No hay ejercicios para evaluar.")
+    summary = " | ".join(str(item["resumen"]) for item in results)[:2000]
+    score = round(sum(float(item["puntaje"]) for item in results) / len(results), 2)
+    return {"ejercicios": results, "resumen": summary}, score

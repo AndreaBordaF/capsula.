@@ -27,6 +27,8 @@ click==8.5.1
     #   uvicorn
 distro==1.9.0
     # via openai
+et-xmlfile==2.0.0
+    # via openpyxl
 h11==0.16.0
     # via
     #   httpcore
@@ -62,6 +64,8 @@ numpy==2.5.5
     #   pydeck
     #   streamlit
 openai==2.54.0
+    # via reclutamiento-practico (pyproject.toml)
+openpyxl==3.1.5
     # via reclutamiento-practico (pyproject.toml)
 packaging==26.4
     # via

@@ -1,5 +1,6 @@
 import os
 import re
+from functools import partial
 
 import streamlit as st
 from dotenv import load_dotenv
@@ -7,6 +8,7 @@ from dotenv import load_dotenv
 import ai
 import db
 from views.auth_layout import mostrar_auth_layout
+from views.test_excel_example import mostrar_test_excel
 
 load_dotenv()
 st.set_page_config(page_title="Pruebas prácticas", page_icon="🧩", layout="wide")
@@ -33,13 +35,14 @@ except ValueError as exc:
 
 
 @st.cache_resource
-def prepare(database_url):
+def prepare(database_url, schema_version):
+    # La versión invalida el caché al incorporar nuevas migraciones/ejercicios base.
     db.init_db(database_url)
     return True
 
 
 try:
-    prepare(url)
+    prepare(url, 2)
 except Exception as exc:
     st.error(f"No se pudo conectar/inicializar Neon: {exc}")
     st.stop()
@@ -78,7 +81,10 @@ def employer():
         st.info("Configura GEMINI_API_KEY, GROQ_API_KEY u OPENAI_API_KEY para usar la IA.")
 
     suggestions = db.base_exercises(url) + st.session_state.get("generated", [])
-    labels = {f"{i}: {item['titulo']} ({item['origen']})": item for i, item in enumerate(suggestions)}
+    labels = {
+        f"{i}: {item['titulo']} ({item['origen']} · {item.get('categoria', 'general')})": item
+        for i, item in enumerate(suggestions)
+    }
     chosen = st.multiselect("Ejercicios definitivos", list(labels), key="selected_exercises")
     for label in chosen:
         item = labels.get(label)
@@ -114,6 +120,28 @@ def employer():
 def candidate():
     candidate_id = st.session_state.candidate_id
 
+    active = st.session_state.get("active_excel")
+    if active:
+        vacancy_id, exercise_id = active
+        exercise = next(
+            (item for item in db.vacancy_exercises(url, vacancy_id)
+             if item["id"] == exercise_id and item["categoria"] == "excel" and item["excel_case"]),
+            None,
+        )
+        if not exercise or db.draft(url, candidate_id, vacancy_id)["estado"] == "enviada":
+            st.session_state.pop("active_excel", None)
+            st.error("Este ejercicio ya no está disponible.")
+            return
+        if st.button("Volver a las vacantes"):
+            st.session_state.pop("active_excel", None)
+            st.rerun()
+        mostrar_test_excel(
+            exercise, candidate_id, vacancy_id,
+            partial(db.save_attempt, url, candidate_id, vacancy_id),
+            setting("GROQ_API_KEY"), setting("EXCEL_GROQ_MODEL", "openai/gpt-oss-120b"),
+        )
+        return
+
     cv = db.candidate_cv(url, candidate_id)
     st.subheader("Descubrir vacantes")
     search = st.text_input("Buscar por título o requisitos")
@@ -137,6 +165,13 @@ def candidate():
                 st.markdown(f"**{exercise['titulo']}**")
                 st.write(exercise["enunciado"])
                 st.caption(f"Criterios: {exercise['criterios']}")
+                st.caption(f"Categoría: {exercise['categoria']}")
+                if exercise["categoria"] == "excel":
+                    st.caption(f"Intentos registrados: {state['intentos'].get(key, 0)}")
+                    if st.button("Resolver prueba Excel", key=f"open_excel_{candidate_id}_{vacancy_id}_{key}"):
+                        st.session_state.active_excel = (vacancy_id, exercise["id"])
+                        st.rerun()
+                    continue
                 text_key = f"answer_{candidate_id}_{vacancy_id}_{key}"
                 answer = st.text_area(
                     "Código o respuesta",
@@ -154,7 +189,7 @@ def candidate():
                         st.error(str(exc))
             if st.button("Enviar postulación y evaluar", key=f"submit_{candidate_id}_{vacancy_id}"):
                 current = db.draft(url, candidate_id, vacancy_id)
-                if not ai_config:
+                if not ai_config and any(item["categoria"] != "excel" for item in exercises):
                     st.error("La evaluación requiere GEMINI_API_KEY, GROQ_API_KEY u OPENAI_API_KEY.")
                 elif not exercises or any(
                     not current["respuestas"].get(str(item["id"])) or not current["intentos"].get(str(item["id"]))
@@ -164,9 +199,8 @@ def candidate():
                 else:
                     try:
                         with st.spinner("Evaluando respuestas..."):
-                            feedback, score = ai.evaluate(
-                                ai_config.api_key, ai_config.model, exercises,
-                                current["respuestas"], current["intentos"], ai_config.base_url
+                            feedback, score = ai.evaluate_mixed(
+                                ai_config, exercises, current["respuestas"], current["intentos"]
                             )
                             db.submit(url, candidate_id, vacancy_id, current["intentos"], feedback, score)
                         st.rerun()
@@ -183,6 +217,7 @@ role = "Empleador" if st.session_state.get("employer_id") else "Candidato"
 if st.sidebar.button("Cerrar sesión"):
     st.session_state.pop("candidate_id", None)
     st.session_state.pop("employer_id", None)
+    st.session_state.pop("active_excel", None)
     st.session_state.vista_auth = "login"
     st.rerun()
 if role == "Empleador":

@@ -7,6 +7,8 @@ from pathlib import Path
 import psycopg2
 from psycopg2.extras import Json, RealDictCursor
 
+from views.test_excel_example import EXERCISES
+
 
 BASE = [
     ("Depuración Python", "Encuentra y corrige un fallo de lógica en una función que elimina duplicados manteniendo el orden. Explica la complejidad y muestra el código corregido.", "Conserva el orden; evita duplicados; explica complejidad y casos límite.", "python, algoritmos"),
@@ -23,13 +25,25 @@ def init_db(url):
     with connect(url) as conn:
         with conn.cursor() as cur:
             cur.execute(Path(__file__).with_name("schema.sql").read_text(encoding="utf-8"))
-            cur.execute("SELECT count(*) AS n FROM ejercicios WHERE vacante_id IS NULL")
-            if cur.fetchone()["n"] == 0:
-                for title, task, criteria, skills in BASE:
-                    cur.execute(
-                        "INSERT INTO ejercicios (titulo, enunciado, criterios, habilidades, origen) VALUES (%s,%s,%s,%s,'base')",
-                        (title, task, criteria, skills),
-                    )
+            for title, task, criteria, skills in BASE:
+                category = "python" if "python" in skills else "sql" if "sql" in skills else "general"
+                cur.execute(
+                    """INSERT INTO ejercicios (titulo,enunciado,criterios,habilidades,origen,categoria)
+                       SELECT %s,%s,%s,%s,'base',%s WHERE NOT EXISTS
+                       (SELECT 1 FROM ejercicios WHERE vacante_id IS NULL AND titulo=%s)""",
+                    (title, task, criteria, skills, category, title),
+                )
+                cur.execute(
+                    "UPDATE ejercicios SET categoria=%s WHERE titulo=%s AND categoria='general'",
+                    (category, title),
+                )
+            for case_key, exercise in EXERCISES.items():
+                cur.execute(
+                    """INSERT INTO ejercicios (titulo,enunciado,criterios,habilidades,origen,categoria,excel_case)
+                       VALUES (%s,%s,%s,'excel, contabilidad','base','excel',%s)
+                       ON CONFLICT DO NOTHING""",
+                    (exercise["title"], exercise["brief"], "Resolver la plantilla Excel sin alterar los datos base.", case_key),
+                )
 
 
 def password_hash(password):
@@ -60,7 +74,9 @@ def register_employer(url, name, email, password, rut="", representative=""):
                     (name.strip(), email, password_hash(password), rut.strip() or None, representative.strip() or None),
                 )
                 return cur.fetchone()["id"]
-    except psycopg2.errors.UniqueViolation as exc:
+    except psycopg2.IntegrityError as exc:
+        if exc.pgcode != "23505":
+            raise
         raise ValueError("El correo ya está registrado.") from exc
 
 
@@ -92,7 +108,9 @@ def register_candidate(url, name, email, cv, password):
                     (name.strip(), email, cv.strip()[:30000], password_hash(password)),
                 )
                 return cur.fetchone()["id"]
-    except psycopg2.errors.UniqueViolation as exc:
+    except psycopg2.IntegrityError as exc:
+        if exc.pgcode != "23505":
+            raise
         raise ValueError("El correo ya está registrado.") from exc
 
 
@@ -133,7 +151,7 @@ def candidate_cv(url, candidate_id):
 def base_exercises(url):
     with connect(url) as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT id,titulo,enunciado,criterios,habilidades,origen FROM ejercicios WHERE vacante_id IS NULL ORDER BY id")
+            cur.execute("SELECT id,titulo,enunciado,criterios,habilidades,origen,categoria,excel_case FROM ejercicios WHERE vacante_id IS NULL ORDER BY id")
             return [dict(r) for r in cur.fetchall()]
 
 
@@ -150,8 +168,8 @@ def create_vacancy(url, employer_id, title, description, requirements, selected)
             for item in selected:
                 if item["origen"] == "base":
                     cur.execute(
-                        """INSERT INTO ejercicios (vacante_id,titulo,enunciado,criterios,habilidades,origen)
-                           SELECT %s,titulo,enunciado,criterios,habilidades,'base'
+                        """INSERT INTO ejercicios (vacante_id,titulo,enunciado,criterios,habilidades,origen,categoria,excel_case)
+                       SELECT %s,titulo,enunciado,criterios,habilidades,'base',categoria,excel_case
                            FROM ejercicios WHERE id=%s AND vacante_id IS NULL AND origen='base'
                            RETURNING id""",
                         (vacancy_id, item["id"]),
@@ -159,10 +177,15 @@ def create_vacancy(url, employer_id, title, description, requirements, selected)
                     if not cur.fetchone():
                         raise ValueError("Ejercicio base inválido.")
                 else:
+                    skills = item["habilidades"].lower()
+                    category = next(
+                        (name for name in ("python", "sql") if re.search(rf"\b{name}\b", skills)),
+                        "general",
+                    )
                     cur.execute(
-                        """INSERT INTO ejercicios (vacante_id,titulo,enunciado,criterios,habilidades,origen)
-                           VALUES (%s,%s,%s,%s,%s,'ia')""",
-                        (vacancy_id, item["titulo"], item["enunciado"], item["criterios"], item["habilidades"]),
+                        """INSERT INTO ejercicios (vacante_id,titulo,enunciado,criterios,habilidades,origen,categoria)
+                           VALUES (%s,%s,%s,%s,%s,'ia',%s)""",
+                        (vacancy_id, item["titulo"], item["enunciado"], item["criterios"], item["habilidades"], category),
                     )
             return vacancy_id
 
@@ -185,7 +208,7 @@ def vacancy_exercises(url, vacancy_id):
     with connect(url) as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT id,titulo,enunciado,criterios FROM ejercicios WHERE vacante_id=%s ORDER BY id",
+                "SELECT id,titulo,enunciado,criterios,categoria,excel_case FROM ejercicios WHERE vacante_id=%s ORDER BY id",
                 (vacancy_id,),
             )
             return [dict(r) for r in cur.fetchall()]

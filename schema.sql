@@ -29,6 +29,10 @@ CREATE TABLE IF NOT EXISTS ejercicios (
     CHECK (vacante_id IS NOT NULL OR origen = 'base')
 );
 CREATE INDEX IF NOT EXISTS ejercicios_vacante_idx ON ejercicios (vacante_id);
+ALTER TABLE ejercicios ADD COLUMN IF NOT EXISTS categoria TEXT NOT NULL DEFAULT 'general';
+ALTER TABLE ejercicios ADD COLUMN IF NOT EXISTS excel_case TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS ejercicios_excel_base_idx
+    ON ejercicios (excel_case) WHERE vacante_id IS NULL AND excel_case IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS candidatos (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

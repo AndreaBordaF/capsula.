@@ -1,0 +1,149 @@
+/* ==============================
+   CAPSULA - DESIGN SYSTEM
+   ============================== */
+
+:root {
+    --orange: #E87935;
+    --orange-dark: #C96327;
+    --orange-soft: #FFF1E7;
+
+    --navy: #263447;
+    --text-secondary: #788392;
+
+    --background: #F6F7F9;
+    --surface: #FFFFFF;
+    --border: #E5E8ED;
+
+    --success: #278568;
+}
+
+/* General */
+
+.stApp {
+    background-color: var(--background);
+}
+
+.block-container {
+    max-width: 1200px;
+    padding-top: 2rem;
+    padding-bottom: 3rem;
+}
+
+/* Tipografía */
+
+h1, h2, h3 {
+    color: var(--navy);
+    font-weight: 650;
+}
+
+p {
+    color: var(--navy);
+}
+
+/* Sidebar */
+
+section[data-testid="stSidebar"] {
+    background-color: var(--surface);
+    border-right: 1px solid var(--border);
+}
+
+section[data-testid="stSidebar"] > div {
+    padding-top: 1.5rem;
+}
+
+/* Navegación */
+
+section[data-testid="stSidebar"]
+div[role="radiogroup"] {
+    gap: 0.35rem;
+}
+
+section[data-testid="stSidebar"]
+div[role="radiogroup"] label {
+    border-radius: 8px;
+    padding: 0.45rem;
+}
+
+/* Tarjetas */
+
+div[data-testid="stVerticalBlockBorderWrapper"] {
+    border-color: var(--border);
+    border-radius: 12px;
+    background-color: var(--surface);
+}
+
+/* Botones */
+
+.stButton > button {
+    background-color: var(--orange);
+    color: white;
+    border: 1px solid var(--orange);
+    border-radius: 8px;
+    font-weight: 600;
+    transition: background-color 0.2s ease;
+}
+
+.stButton > button:hover {
+    background-color: var(--orange-dark);
+    border-color: var(--orange-dark);
+    color: white;
+}
+
+/* Métricas */
+
+[data-testid="stMetric"] {
+    padding: 0.3rem;
+}
+
+[data-testid="stMetricValue"] {
+    color: var(--navy);
+    font-weight: 700;
+}
+
+/* Progreso */
+
+.stProgress > div > div > div {
+    background-color: var(--orange);
+}
+
+.stProgress > div > div {
+    background-color: #ECEEF2;
+    border-radius: 20px;
+}
+
+/* Separadores */
+
+hr {
+    border-color: var(--border);
+}
+
+.login-header {
+    background: #263447;
+    color: white;
+    padding: 2rem;
+    border-radius: 12px;
+    margin-bottom: 2rem;
+}
+
+.login-header h1 {
+    color: white;
+    font-size: 2rem;
+    font-weight: 700;
+    margin-bottom: 1rem;
+}
+
+.login-header h2 {
+    color: white;
+    font-size: 1.7rem;
+}
+
+.login-header p {
+    color: #D5DCE5;
+    font-size: 1rem;
+}
+
+/* Contenedor principal */
+.login-container {
+    max-width: 650px;
+    margin: auto;
+}
